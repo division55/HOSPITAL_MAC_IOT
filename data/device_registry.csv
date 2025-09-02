@@ -1,0 +1,5 @@
+mac_address,device_type,patch_status,room_id,position
+1A-E7-B0-7E-E2-64,patient_monitor,patched,icu,1
+9C-1F-42-57-F2-8B,infusion_pump,vulnerable,icu,2
+C4-0B-85-1B-65-50,Pace_Maker,patched,ward_a,2
+    

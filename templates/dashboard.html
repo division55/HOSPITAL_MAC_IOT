@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IOMT Sentinel</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <style>
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #020617; /* Slate 950 */
+            color: #e2e8f0; /* Slate 200 */
+            background-image: radial-gradient(circle at 1px 1px, #334155 1px, transparent 0);
+            background-size: 20px 20px;
+        }
+        .font-mono {
+            font-family: 'Roboto Mono', monospace;
+        }
+        .card {
+            /* Glassmorphism Effect */
+            background: rgba(30, 41, 59, 0.5); /* Slate 800 with 50% opacity */
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(71, 85, 105, 0.3); /* Slate 600 with 30% opacity */
+            
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
+        }
+        .card:hover {
+            transform: scale(1.03) translateY(-4px);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+        }
+        .status-border {
+            position: absolute;
+            top: 0; left: 0; bottom: 0;
+            width: 4px;
+            transition: background-color 0.3s;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <div class="container mx-auto px-4 py-8">
+        <header class="flex items-center justify-between mb-8">
+            <h1 class="text-3xl font-bold text-white flex items-center">
+                <i class="fas fa-broadcast-tower text-blue-400 mr-4"></i>IOMT Sentinel
+            </h1>
+            <div id="status-indicator" class="flex items-center space-x-3 text-sm text-slate-400">
+                <div id="status-light" class="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+                <span id="status-text">Live Feed</span>
+            </div>
+        </header>
+
+        <!-- Device Cards Grid -->
+        <main id="device-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <!-- Placeholder for initial loading -->
+            <div class="text-center text-slate-500 py-16 col-span-full">
+                <i class="fas fa-spinner fa-spin mr-2"></i> Waiting for initial data from sniffer...
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const API_URL = '/api/data';
+        const UPDATE_INTERVAL = 3000;
+
+        const grid = document.getElementById('device-grid');
+        const statusLight = document.getElementById('status-light');
+        const statusText = document.getElementById('status-text');
+
+        function formatBytesPerSecond(bytes) {
+            if (bytes === 0) return '0 B/s';
+            const k = 1024;
+            const sizes = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function renderCards(devices) {
+            grid.innerHTML = '';
+            const macs = Object.keys(devices);
+
+            if (macs.length === 0) {
+                 grid.innerHTML = `<div class="text-center text-slate-500 py-16 col-span-full"><i class="fas fa-satellite-dish mr-2"></i> Waiting for active devices...</div>`;
+                 return;
+            }
+
+            macs.forEach(mac => {
+                const device = devices[mac];
+                
+                const isUnknown = device.device_type === 'unknown';
+                const isAnomaly = device.anomaly_flag === 'Yes';
+
+                // <<< --- THIS IS THE UPDATED LOGIC ---
+                // The priority is: Unregistered > Anomaly > Normal
+                let statusColorClass = 'bg-blue-500'; // Default: Normal
+                let statusIconHTML = '<div title="Operating Normally" class="text-green-400"><i class="fas fa-check-circle"></i></div>';
+                
+                if (isUnknown) {
+                    // Highest priority: Unregistered devices are always red.
+                    statusColorClass = 'bg-red-500'; 
+                    statusIconHTML = '<div title="Unregistered Device!" class="text-red-400 animate-pulse"><i class="fas fa-user-secret"></i></div>';
+                } else if (isAnomaly) {
+                    // Second priority: Registered devices with an anomaly are also red.
+                    statusColorClass = 'bg-red-500';
+                    statusIconHTML = '<div title="Anomaly Detected" class="text-red-400 animate-pulse"><i class="fas fa-exclamation-triangle"></i></div>';
+                }
+                // --- END OF UPDATED LOGIC ---
+
+                const cardHeader = isUnknown ? 'Unregistered Device' : device.device_type.replace(/_/g, " ");
+
+                const card = `
+                <div class="card rounded-lg p-5">
+                    <div class="status-border rounded-l-lg ${statusColorClass}"></div>
+                    <div class="flex justify-between items-start mb-4">
+                        <h2 class="font-bold text-lg capitalize ${isUnknown ? 'text-red-400' : 'text-white'} pr-2">${cardHeader}</h2>
+                        ${statusIconHTML}
+                    </div>
+                    
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-baseline">
+                            <span class="text-xs text-slate-400">MAC ADDRESS</span>
+                            <span class="font-mono text-sm text-slate-300" title="${mac}">${mac.toUpperCase()}</span>
+                        </div>
+                        <div class="flex justify-between items-baseline">
+                            <span class="text-xs text-slate-400">DATA RATE</span>
+                            <span class="font-semibold text-white">${formatBytesPerSecond(device.bytes_sec)}</span>
+                        </div>
+                        <div class="flex justify-between items-baseline">
+                            <span class="text-xs text-slate-400">PACKETS/SEC</span>
+                            <span class="font-mono text-sm text-slate-300">${device.pkt_sec.toFixed(2)}</span>
+                        </div>
+                         <div class="flex justify-between items-baseline">
+                            <span class="text-xs text-slate-400">LOCATION</span>
+                            <span class="font-mono text-sm text-slate-300">${device.room_id.toUpperCase()} / ${device.position}</span>
+                        </div>
+                    </div>
+                </div>
+                `;
+                grid.innerHTML += card;
+            });
+        }
+        
+        async function fetchData() {
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) throw new Error('Network error');
+                const devices = await response.json();
+                renderCards(devices);
+                // Update status indicator
+                statusLight.classList.add('bg-green-500');
+                statusLight.classList.remove('bg-red-500');
+                statusText.textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+            } catch (error) {
+                console.error("Failed to fetch data:", error);
+                statusLight.classList.remove('bg-green-500');
+                statusLight.classList.add('bg-red-500');
+                statusText.textContent = 'Connection Lost';
+            }
+        }
+        
+        fetchData();
+        setInterval(fetchData, UPDATE_INTERVAL);
+    </script>
+</body>
+</html>
+
